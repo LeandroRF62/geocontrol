@@ -202,7 +202,7 @@ function badge(status){
 function nomeCliente(id){ const c=clientes.find(x=>x.id===id); return c?c.nome:(id||'–'); }
 function nomeLocal(id)  { const l=locais.find(x=>x.id===id);   return l?l.nome:(id||'–'); }
 function serialEquip(serial){ const e=equipCadastro.find(x=>x.serial===serial); return e?`${e.serial} – ${e.tipo} ${e.modelo||''}`:(serial||'–'); }
-function codigoPlano(id){ const p=planos.find(x=>x.id===id); return p?p.codigo_plano:(id||'–'); }
+function codigoPlano(id){ const p=planos.find(x=>x.id===id); return p?(p.codigo_plano||p.serial_atual||'Sem plano'):(id||'–'); }
 
 // ════════════════════════════════════════════════════════════
 //  DASHBOARD
@@ -1256,7 +1256,9 @@ function renderTabelaPlanos(){
                     sem_cobranca:'Sem cobrança',indefinida:'Faltam datas'}[ciclo.situacao]||ciclo.situacao;
 
     return `<tr>
-      <td><code>${p.codigo_plano}</code></td>
+      <td>${p.codigo_plano
+            ?`<code>${p.codigo_plano}</code>`
+            :'<span style="color:#94a3b8" title="A EWS ainda não atribuiu plano a este equipamento">Sem plano</span>'}</td>
       <td>${p.serial_atual?`<code>${p.serial_atual}</code>`:'<span style="color:#94a3b8">–</span>'}</td>
       <td>${p.imei?`<code>${p.imei}</code>`:'<span style="color:#94a3b8">–</span>'}</td>
       <td>${(p.origem||'instalado')==='estoque'

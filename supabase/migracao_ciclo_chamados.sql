@@ -311,3 +311,11 @@ revoke all on function recusar_chamado(text, text, text)             from public
 grant execute on function chamado_por_token(text)                    to anon, authenticated;
 grant execute on function confirmar_chamado(text, date, text, text)  to anon, authenticated;
 grant execute on function recusar_chamado(text, text, text)          to anon, authenticated;
+
+-- ---------------------------------------------------------------------
+-- 6. CÓDIGO DO PLANO PODE FICAR VAZIO
+--    Equipamento sem plano atribuído pela EWS é um estado real: 36 dos
+--    403 estão como "Data plan not yet activated". Guardar null diz
+--    isso; guardar um traço finge um código que não existe.
+-- ---------------------------------------------------------------------
+alter table planos alter column codigo_plano drop not null;

@@ -31,7 +31,7 @@ create table if not exists equipamentos (
 -- ── PLANOS EWS ───────────────────────────────────────────────
 create table if not exists planos (
   id                  text primary key default gen_random_uuid()::text,
-  codigo_plano        text not null,
+  codigo_plano        text,            -- vazio = EWS ainda nao atribuiu plano
   tipo_plano          text,
   custo_mensal        numeric(10,2) default 0,
   status              text default 'inativo',
