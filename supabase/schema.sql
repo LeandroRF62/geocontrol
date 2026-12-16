@@ -86,18 +86,50 @@ create table if not exists eventos (
 );
 
 -- ── ROW LEVEL SECURITY (RLS) ─────────────────────────────────
--- Deixa tudo público por enquanto (sem autenticação).
--- Para adicionar auth depois, troque por políticas de usuário.
-alter table clientes    enable row level security;
-alter table equipamentos enable row level security;
-alter table planos      enable row level security;
-alter table locais      enable row level security;
-alter table instalacoes enable row level security;
-alter table eventos     enable row level security;
+-- ATENÇÃO: este arquivo já teve políticas "public_all using (true)".
+-- Elas liberavam leitura e escrita para QUALQUER UM com a chave
+-- anônima, que é pública por natureza (vai no JavaScript entregue
+-- ao navegador). Foram removidas em 16/12/2026 e não devem voltar.
+--
+-- O acesso agora exige login e respeita o nível do perfil:
+--   admin        → tudo, inclusive excluir
+--   editor       → criar e editar, sem excluir
+--   visualizador → apenas leitura
+--
+-- As funções meu_nivel(), pode_editar() e pode_excluir() são
+-- security definer e estão em auth_setup.sql, junto da tabela
+-- `perfis`. Rode auth_setup.sql antes deste bloco.
 
-create policy "public_all" on clientes    for all using (true) with check (true);
-create policy "public_all" on equipamentos for all using (true) with check (true);
-create policy "public_all" on planos      for all using (true) with check (true);
-create policy "public_all" on locais      for all using (true) with check (true);
-create policy "public_all" on instalacoes for all using (true) with check (true);
-create policy "public_all" on eventos     for all using (true) with check (true);
+alter table clientes     enable row level security;
+alter table equipamentos enable row level security;
+alter table planos       enable row level security;
+alter table locais       enable row level security;
+alter table instalacoes  enable row level security;
+alter table eventos      enable row level security;
+
+do $$
+declare t text; suf text;
+begin
+  foreach t in array array['clientes','equipamentos','planos',
+                           'locais','instalacoes','eventos']
+  loop
+    -- Derruba tanto o nome antigo aberto quanto as duas grafias que
+    -- já circularam, senão as policies se somam e ficam duplicadas.
+    execute format('drop policy if exists "public_all" on %I', t);
+    foreach suf in array array['leitura','insercao','edicao','exclusao',
+                               'ler','inserir','atualizar','excluir']
+    loop
+      execute format('drop policy if exists "%s_%s" on %I', t, suf, t);
+    end loop;
+
+    execute format(
+      'create policy "%s_leitura" on %I for select to authenticated using (true)', t, t);
+    execute format(
+      'create policy "%s_insercao" on %I for insert to authenticated with check (pode_editar())', t, t);
+    execute format(
+      'create policy "%s_edicao" on %I for update to authenticated '
+      'using (pode_editar()) with check (pode_editar())', t, t);
+    execute format(
+      'create policy "%s_exclusao" on %I for delete to authenticated using (pode_excluir())', t, t);
+  end loop;
+end $$;

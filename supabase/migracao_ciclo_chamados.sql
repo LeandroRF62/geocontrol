@@ -8,6 +8,29 @@
 
 
 -- ---------------------------------------------------------------------
+-- 0. CORREÇÃO: recursão infinita nas policies de `perfis`
+--
+--    As duas policies consultavam a própria tabela `perfis` por
+--    subquery. Avaliar a policy disparava a policy de novo, o Postgres
+--    abortava com "infinite recursion detected", e carregarPerfil()
+--    caía no padrão 'visualizador'. Resultado: desde agosto/2026
+--    TODOS os usuários entravam como visualizador e nada podia ser
+--    editado pelo app, mesmo sendo admin no banco.
+--
+--    A correção usa meu_nivel(), que é security definer e por isso
+--    lê `perfis` sem reentrar na policy.
+-- ---------------------------------------------------------------------
+drop policy if exists "perfis_leitura" on perfis;
+drop policy if exists "perfis_escrita" on perfis;
+
+create policy "perfis_leitura" on perfis for select to authenticated
+  using (id = auth.uid() or meu_nivel() = 'admin');
+
+create policy "perfis_escrita" on perfis for all to authenticated
+  using (meu_nivel() = 'admin') with check (meu_nivel() = 'admin');
+
+
+-- ---------------------------------------------------------------------
 -- 1. CONFIGURAÇÕES GERAIS
 --    Guarda a política de ciclo para não travar o código numa regra só.
 -- ---------------------------------------------------------------------
