@@ -65,6 +65,7 @@
     <a href="#" class="nav-item" data-page="clientes"><i class="fa-solid fa-building"></i> Clientes</a>
     <a href="#" class="nav-item" data-page="equipamentos"><i class="fa-solid fa-microchip"></i> Equipamentos</a>
     <a href="#" class="nav-item" data-page="planos"><i class="fa-solid fa-satellite"></i> Planos EWS</a>
+    <a href="#" class="nav-item" data-page="chamados"><i class="fa-solid fa-headset"></i> Chamados EWS</a>
     <a href="#" class="nav-item" data-page="gantt"><i class="fa-solid fa-chart-gantt"></i> Gráfico Gantt</a>
     <a href="#" class="nav-item" data-page="eventos"><i class="fa-solid fa-clock-rotate-left"></i> Histórico</a>
   </nav>
@@ -222,7 +223,7 @@
   <section id="page-planos" class="page">
     <div class="page-header"><h1>Planos EWS Monitoring</h1><p>Controle dos planos de comunicação Iridium — anuidade MecRoc junto à EWS</p></div>
     <div class="toolbar">
-      <input type="text" id="search-planos" class="search-input" placeholder="Buscar por código do plano ou serial..." />
+      <input type="text" id="search-planos" class="search-input" placeholder="Buscar por código, serial ou IMEI..." />
       <select id="filter-status-planos" class="filter-select">
         <option value="">Todos os status</option>
         <option value="inativo">Inativo (não ativado)</option>
@@ -230,18 +231,58 @@
         <option value="suspenso">Suspenso</option>
         <option value="cancelado">Cancelado</option>
       </select>
+      <select id="filter-origem-planos" class="filter-select">
+        <option value="">Toda origem</option>
+        <option value="instalado">Já instalado</option>
+        <option value="estoque">Novo em estoque</option>
+      </select>
+      <select id="filter-ciclo-planos" class="filter-select">
+        <option value="">Todo o ciclo</option>
+        <option value="estoque">Em estoque, sem custo</option>
+        <option value="gratis">No ano grátis</option>
+        <option value="ponte">Em ponte proporcional</option>
+        <option value="anual">Ciclo anual</option>
+        <option value="indefinida">Faltam datas</option>
+      </select>
       <button class="btn btn-primary" onclick="abrirModalPlano()"><i class="fa-solid fa-plus"></i> Novo Plano</button>
+      <button class="btn btn-secondary" onclick="carregarBaseEWS()"
+              title="Substitui os planos pela base conferida do Orion + faturas EWS">
+        <i class="fa-solid fa-cloud-arrow-down"></i> Carregar base EWS</button>
     </div>
+
+    <!-- Resumo do ciclo -->
+    <div class="kpi-grid" style="margin-bottom:18px">
+      <div class="kpi-card"><div class="kpi-icon"><i class="fa-solid fa-satellite-dish"></i></div>
+        <div class="kpi-info"><div class="kpi-value" id="ciclo-total">–</div>
+          <div class="kpi-label">Equipamentos no controle</div></div></div>
+      <div class="kpi-card kpi-yellow"><div class="kpi-icon"><i class="fa-solid fa-bridge"></i></div>
+        <div class="kpi-info"><div class="kpi-value" id="ciclo-ponte">–</div>
+          <div class="kpi-label">Em ponte proporcional</div></div></div>
+      <div class="kpi-card kpi-green"><div class="kpi-icon"><i class="fa-solid fa-gift"></i></div>
+        <div class="kpi-info"><div class="kpi-value" id="ciclo-gratis">–</div>
+          <div class="kpi-label">No ano grátis / estoque</div></div></div>
+      <div class="kpi-card"><div class="kpi-icon"><i class="fa-solid fa-dollar-sign"></i></div>
+        <div class="kpi-info"><div class="kpi-value" id="ciclo-valor">–</div>
+          <div class="kpi-label">Custo da ponte até o alinhamento</div></div></div>
+    </div>
+
+    <p style="font-size:13px;color:#64748b;margin-bottom:12px">
+      Política vigente: <strong id="ciclo-politica">–</strong>.
+      <a href="#" onclick="abrirModalCiclo();return false;">Alterar</a>
+    </p>
     <div class="table-responsive">
       <table class="data-table">
         <thead>
           <tr>
             <th>Código Plano</th>
-            <th>Tipo</th>
-            <th>Equipamento Atual</th>
+            <th>Equipamento</th>
+            <th>IMEI</th>
+            <th>Origem</th>
             <th>Status EWS</th>
-            <th>Início Ativação</th>
-            <th>Venc. Anuidade EWS</th>
+            <th>Início da cobrança</th>
+            <th>Situação do ciclo</th>
+            <th>Alinhamento</th>
+            <th>Ponte (US$)</th>
             <th>Ações</th>
           </tr>
         </thead>
@@ -249,6 +290,54 @@
       </table>
     </div>
     <div class="pagination" id="pagination-planos"></div>
+  </section>
+
+  <!-- CHAMADOS EWS -->
+  <section id="page-chamados" class="page">
+    <div class="page-header">
+      <h1>Chamados EWS</h1>
+      <p>Toda ativação, suspensão, reativação ou transferência passa por aqui.
+         A EWS só executa com chamado aberto.</p>
+    </div>
+
+    <div class="kpi-grid" style="margin-bottom:18px">
+      <div class="kpi-card kpi-yellow"><div class="kpi-icon"><i class="fa-solid fa-hourglass-half"></i></div>
+        <div class="kpi-info"><div class="kpi-value" id="ch-cont-aberto">0</div>
+          <div class="kpi-label">Aguardando a EWS</div></div></div>
+      <div class="kpi-card kpi-green"><div class="kpi-icon"><i class="fa-solid fa-circle-check"></i></div>
+        <div class="kpi-info"><div class="kpi-value" id="ch-cont-executado">0</div>
+          <div class="kpi-label">Executados</div></div></div>
+      <div class="kpi-card"><div class="kpi-icon"><i class="fa-solid fa-circle-xmark"></i></div>
+        <div class="kpi-info"><div class="kpi-value" id="ch-cont-recusado">0</div>
+          <div class="kpi-label">Recusados</div></div></div>
+      <div class="kpi-card"><div class="kpi-icon"><i class="fa-solid fa-ban"></i></div>
+        <div class="kpi-info"><div class="kpi-value" id="ch-cont-cancelado">0</div>
+          <div class="kpi-label">Cancelados</div></div></div>
+    </div>
+
+    <div class="toolbar">
+      <input type="text" id="search-chamados" class="search-input"
+             placeholder="Buscar por número, equipamento ou justificativa..." />
+      <select id="filter-status-chamados" class="filter-select">
+        <option value="">Todas as situações</option>
+        <option value="aberto">Aberto</option>
+        <option value="executado">Executado</option>
+        <option value="recusado">Recusado</option>
+        <option value="cancelado">Cancelado</option>
+      </select>
+      <button class="btn btn-primary" onclick="abrirModalChamado()">
+        <i class="fa-solid fa-plus"></i> Abrir Chamado</button>
+    </div>
+
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead><tr>
+          <th>Número</th><th>Tipo</th><th>Equipamentos</th><th>Situação</th>
+          <th>Aberto em</th><th>Data executada</th><th>Solicitante</th><th>Ações</th>
+        </tr></thead>
+        <tbody id="tbody-chamados"></tbody>
+      </table>
+    </div>
   </section>
 
   <!-- GRÁFICO GANTT -->
@@ -549,6 +638,30 @@
           <div class="form-group"><label>Data de Ativação</label><input type="date" id="plano-data-ativacao" /></div>
           <div class="form-group"><label>Vencimento Anuidade EWS</label><input type="date" id="plano-data-vencimento" /></div>
           <div class="form-group"><label>Valor Anuidade EWS (R$)</label><input type="number" id="plano-valor-anuidade" min="0" step="0.01" placeholder="Ex: 3840.00" /></div>
+          <div class="form-group"><label>IMEI do device</label><input type="text" id="plano-imei" placeholder="15 dígitos, como no Orion" /></div>
+          <div class="form-group">
+            <label>Origem</label>
+            <select id="plano-origem" onchange="atualizarCamposPlano()">
+              <option value="instalado">Já instalado em campo</option>
+              <option value="estoque">Novo, em estoque</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Data de instalação</label><input type="date" id="plano-data-instalacao" /></div>
+          <div class="form-group" id="grupo-pago-ate">
+            <label>Anuidade paga até</label>
+            <input type="date" id="plano-pago-ate" />
+            <small style="color:#64748b">Fim do período já pago à EWS. A ponte conta daqui.</small>
+          </div>
+          <div class="form-group" id="grupo-fim-gratis">
+            <label>Fim do ano grátis</label>
+            <input type="date" id="plano-fim-gratis" />
+            <small style="color:#64748b">Deixe vazio para calcular 12 meses após a ativação.</small>
+          </div>
+          <div class="form-group"><label>Anuidade cheia (US$)</label><input type="number" id="plano-valor-usd" min="0" step="0.01" placeholder="308.00" /></div>
+        </div>
+        <div class="form-group full" id="box-previa-ciclo" style="background:#f8fafc;border-left:3px solid #E2B037;padding:12px 14px;border-radius:0 6px 6px 0;margin-bottom:14px">
+          <label style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#535353">Prévia do ciclo</label>
+          <p id="previa-ciclo" style="font-size:14px;margin-top:4px">Preencha as datas para ver o cálculo.</p>
         </div>
         <div class="form-group full"><label>Observações</label><textarea id="plano-obs" rows="3" placeholder="Observações sobre este plano..."></textarea></div>
       </form>
@@ -828,9 +941,164 @@
 
 <div id="toast" class="toast hidden"></div>
 
+<!-- MODAL ABRIR CHAMADO -->
+<div id="modal-chamado" class="modal-overlay hidden">
+  <div class="modal modal-lg">
+    <div class="modal-header">
+      <h2>Abrir chamado para a EWS</h2>
+      <button class="modal-close" onclick="fecharModal('modal-chamado')"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="modal-body">
+      <form id="form-chamado">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Tipo do chamado *</label>
+            <select id="chamado-tipo" onchange="atualizarCamposChamado()">
+              <option value="ativacao">Ativação de plano</option>
+              <option value="suspensao">Suspensão de plano</option>
+              <option value="reativacao">Reativação de plano</option>
+              <option value="transferencia">Transferência entre devices</option>
+              <option value="alteracao_plano">Alteração de plano</option>
+              <option value="cancelamento">Cancelamento de plano</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Data pretendida</label>
+            <input type="date" id="chamado-data" />
+            <small style="color:#64748b">A EWS informa a data real na confirmação.</small>
+          </div>
+        </div>
+        <p id="chamado-dica" style="font-size:13px;color:#64748b;margin-bottom:14px"></p>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Equipamento</label>
+            <select id="chamado-equip"></select>
+          </div>
+          <div class="form-group" id="grupo-destino">
+            <label>Device de destino (IMEI)</label>
+            <input type="text" id="chamado-destino" placeholder="IMEI que vai receber o plano" />
+          </div>
+        </div>
+        <div class="form-group full" style="margin-bottom:14px">
+          <button type="button" class="btn btn-secondary" onclick="adicionarItemChamado()">
+            <i class="fa-solid fa-plus"></i> Adicionar ao chamado</button>
+        </div>
+
+        <div class="form-group full">
+          <label>Equipamentos deste chamado</label>
+          <div id="chamado-itens" class="table-responsive"></div>
+        </div>
+
+        <div class="form-group full">
+          <label>Justificativa *</label>
+          <textarea id="chamado-justificativa" rows="3"
+            placeholder="O que a EWS precisa fazer e por quê. Este texto vai no e-mail."></textarea>
+        </div>
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="fecharModal('modal-chamado')">Cancelar</button>
+      <button class="btn btn-primary" id="btn-salvar-chamado" onclick="salvarChamado()">
+        <i class="fa-solid fa-paper-plane"></i> Abrir e enviar à EWS</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL VER CHAMADO -->
+<div id="modal-ver-chamado" class="modal-overlay hidden">
+  <div class="modal modal-lg">
+    <div class="modal-header">
+      <h2 id="ver-chamado-titulo">Chamado</h2>
+      <button class="modal-close" onclick="fecharModal('modal-ver-chamado')"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="modal-body" id="ver-chamado-corpo"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="fecharModal('modal-ver-chamado')">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL REGISTRAR RESPOSTA DA EWS -->
+<div id="modal-resposta-chamado" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Registrar resposta da EWS</h2>
+      <button class="modal-close" onclick="fecharModal('modal-resposta-chamado')"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="resp-chamado-id" />
+      <div class="form-group"><label>Chamado</label>
+        <input type="text" id="resp-chamado-numero" disabled /></div>
+      <div class="form-group"><label>O que a EWS respondeu</label>
+        <select id="resp-chamado-acao" onchange="alternarCamposResposta()">
+          <option value="executado">Executou</option>
+          <option value="recusado">Recusou</option>
+        </select>
+      </div>
+      <div class="form-group" id="grupo-resp-data">
+        <label>Data real da execução *</label>
+        <input type="date" id="resp-chamado-data" />
+        <small style="color:#64748b">É esta data que entra no plano e na cobrança.</small>
+      </div>
+      <div class="form-group" id="grupo-resp-motivo">
+        <label>Motivo da recusa *</label>
+        <textarea id="resp-chamado-motivo" rows="3"></textarea>
+      </div>
+      <div class="form-group"><label>Quem respondeu na EWS *</label>
+        <input type="text" id="resp-chamado-quem" placeholder="Nome do contato da EWS" /></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="fecharModal('modal-resposta-chamado')">Cancelar</button>
+      <button class="btn btn-primary" onclick="salvarRespostaManual()">
+        <i class="fa-solid fa-save"></i> Registrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL POLÍTICA DE CICLO -->
+<div id="modal-ciclo" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Política de ciclo das anuidades</h2>
+      <button class="modal-close" onclick="fecharModal('modal-ciclo')"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>Alinhamento</label>
+        <select id="cfg-ciclo-tipo">
+          <option value="anual">Anual — tudo vencendo em 31/12</option>
+          <option value="semestral">Semestral — 30/06 e 31/12</option>
+        </select>
+        <small style="color:#64748b">Muda só o cálculo da ponte; nenhum dado é apagado.</small>
+      </div>
+      <div class="form-group">
+        <label>Anuidade cheia por equipamento (US$)</label>
+        <input type="number" id="cfg-valor-usd" min="0" step="0.01" />
+      </div>
+      <div class="form-group">
+        <label>Meses grátis do equipamento novo</label>
+        <input type="number" id="cfg-meses-gratis" min="0" step="1" />
+      </div>
+      <div class="form-group">
+        <label>E-mail do suporte da EWS</label>
+        <input type="email" id="cfg-email-ews" placeholder="suporte@ews..." />
+        <small style="color:#64748b">É para cá que o chamado é disparado.</small>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="fecharModal('modal-ciclo')">Cancelar</button>
+      <button class="btn btn-primary" onclick="salvarConfigCiclo()">
+        <i class="fa-solid fa-save"></i> Salvar</button>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <script src="js/db.js"></script>
+<script src="js/ciclo.js"></script>
   <script src="js/app.js"></script>
+<script src="js/chamados.js"></script>
 </body>
 </html>

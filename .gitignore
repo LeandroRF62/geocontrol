@@ -1,0 +1,5 @@
+# A base de equipamentos nunca entra no repositório: ele é público.
+# Os dados vivem no Supabase, protegidos por RLS.
+dados/
+*.json
+!package.json

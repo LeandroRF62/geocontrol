@@ -119,6 +119,9 @@ async function dbCarregar() {
     _sb.from('locais').select('*').order('nome'),
     _sb.from('instalacoes').select('*'),
     _sb.from('eventos').select('*').order('data_evento', { ascending: false }),
+    _sb.from('configuracoes').select('*'),
+    _sb.from('chamados').select('*').order('criado_em', { ascending: false }),
+    _sb.from('chamado_itens').select('*'),
   ]);
 
   // Se alguma consulta falhou, mostra o erro real (ex.: tabela não existe, RLS bloqueando)
@@ -126,7 +129,8 @@ async function dbCarregar() {
   if (falha) throw new Error(falha.error.message);
 
   const [{ data: cls }, { data: eqs }, { data: pls },
-         { data: lcs }, { data: ins }, { data: evs }] = res;
+         { data: lcs }, { data: ins }, { data: evs },
+         { data: cfg }, { data: chs }, { data: cits }] = res;
 
   // Mapeia de volta para os nomes que o app usa
   clientes      = cls || [];
@@ -135,6 +139,12 @@ async function dbCarregar() {
   locais        = lcs || [];
   instalacoes   = ins || [];
   eventos       = evs || [];
+  configs       = cfg  || [];
+  chamados      = chs  || [];
+  chamadoItens  = cits || [];
+
+  // A política de ciclo vem do banco, não fica travada no código
+  if (window.aplicarConfigCiclo) aplicarConfigCiclo(configs);
 }
 
 // Chaves estrangeiras: '' precisa virar null antes de ir ao Postgres.
@@ -226,6 +236,99 @@ const db = {
   // EVENTOS
   async salvarEvento(dados) {
     await dbUpsert('eventos', dados);
+  },
+
+  // CONFIGURAÇÕES
+  async salvarConfig(chave, valor) {
+    _checkDb();
+    const { error } = await _sb.from('configuracoes')
+      .upsert({ chave, valor, atualizado_em: new Date().toISOString() }, { onConflict: 'chave' });
+    if (error) { showToast(`Erro ao salvar configuração: ${error.message}`, 'error'); throw error; }
+  },
+
+  // Substitui todo o controle de planos pela base conferida.
+  // Solta os vínculos antes, senão a FK de instalacoes barra o delete,
+  // e reconecta pelo serial depois.
+  async substituirPlanos(lista) {
+    _checkDb();
+
+    const { error: e0 } = await _sb.from('instalacoes')
+      .update({ id_plano: null }).not('id_plano', 'is', null);
+    if (e0) { showToast(`Erro ao soltar vínculos: ${e0.message}`, 'error'); throw e0; }
+
+    const { error: e1 } = await _sb.from('planos').delete().neq('id', 'noop');
+    if (e1) { showToast(`Erro ao limpar planos: ${e1.message}`, 'error'); throw e1; }
+
+    // Em lotes, para não estourar o limite da requisição
+    const LOTE = 100;
+    for (let i = 0; i < lista.length; i += LOTE) {
+      const { error } = await _sb.from('planos').insert(lista.slice(i, i + LOTE));
+      if (error) {
+        showToast(`Erro no lote ${i / LOTE + 1}: ${error.message}`, 'error');
+        throw error;
+      }
+    }
+
+    // Reconecta as instalações pelo serial do equipamento
+    const { data: pls } = await _sb.from('planos').select('id, serial_atual');
+    const porSerial = {};
+    (pls || []).forEach(p => { if (p.serial_atual) porSerial[p.serial_atual] = p.id; });
+
+    const { data: ins } = await _sb.from('instalacoes').select('id, serial');
+    let religados = 0;
+    for (const i of (ins || [])) {
+      const idp = porSerial[i.serial];
+      if (!idp) continue;
+      const { error } = await _sb.from('instalacoes').update({ id_plano: idp }).eq('id', i.id);
+      if (!error) religados++;
+    }
+
+    return { total: lista.length, religados };
+  },
+
+  // CHAMADOS
+  // O número e o token são gerados pelo banco, por isso o insert devolve a linha.
+  async abrirChamado(cabecalho, itens) {
+    _checkDb();
+    const { data, error } = await _sb.from('chamados').insert(cabecalho).select().single();
+    if (error) { showToast(`Erro ao abrir chamado: ${error.message}`, 'error'); throw error; }
+
+    if (itens && itens.length) {
+      const linhas = itens.map((it, i) => ({ ...it, id_chamado: data.id, ordem: i }));
+      const { error: e2 } = await _sb.from('chamado_itens').insert(linhas);
+      if (e2) {
+        // Sem os itens o chamado não diz nada à EWS: desfaz para não deixar lixo
+        await _sb.from('chamados').delete().eq('id', data.id);
+        showToast(`Erro ao gravar os equipamentos do chamado: ${e2.message}`, 'error');
+        throw e2;
+      }
+    }
+    return data;
+  },
+
+  async atualizarChamado(id, dados) {
+    _checkDb();
+    const { error } = await _sb.from('chamados').update(dados).eq('id', id);
+    if (error) { showToast(`Erro ao atualizar chamado: ${error.message}`, 'error'); throw error; }
+  },
+
+  async excluirChamado(id) {
+    await dbDelete('chamados', id);
+  },
+
+  // Dispara o e-mail para a EWS pela Edge Function.
+  // Devolve { ok } ou { erro } — quem chama decide o que mostrar.
+  async enviarEmailChamado(idChamado) {
+    _checkDb();
+    try {
+      const { data, error } = await _sb.functions.invoke('enviar-chamado', {
+        body: { id_chamado: idChamado },
+      });
+      if (error) return { erro: error.message };
+      return data || { ok: true };
+    } catch (e) {
+      return { erro: e.message };
+    }
   },
 
   // BATCH (para importarJSON)

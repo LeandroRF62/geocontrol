@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex, nofollow" />
+<title>Confirmação de chamado — MecRoc Engenharia</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --laranja:#FD9600; --ouro:#E2B037; --cinza:#535353; --preto:#1A1A1A;
+    --claro:#F2F2F2; --verde:#2F6B4F; --verm:#9B2C2C; --borda:#e2e8f0;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body {
+    font-family:'Inter',system-ui,sans-serif; background:var(--claro);
+    color:var(--preto); line-height:1.55; padding:24px 16px;
+  }
+  .wrap { max-width:720px; margin:0 auto; }
+  header {
+    background:var(--preto); color:#fff; border-radius:12px 12px 0 0;
+    padding:22px 26px; border-bottom:3px solid var(--laranja);
+  }
+  header h1 { font-size:19px; font-weight:600; }
+  header p { font-size:13px; color:#cbd5e1; margin-top:4px; }
+  .card {
+    background:#fff; border-radius:0 0 12px 12px; padding:26px;
+    box-shadow:0 2px 14px rgba(0,0,0,.07);
+  }
+  .linha { display:flex; flex-wrap:wrap; gap:18px; margin-bottom:18px; }
+  .campo { flex:1 1 200px; }
+  .campo label {
+    display:block; font-size:11px; font-weight:600; text-transform:uppercase;
+    letter-spacing:.05em; color:var(--cinza); margin-bottom:3px;
+  }
+  .campo p { font-size:15px; font-weight:500; }
+  .just {
+    background:var(--claro); border-left:3px solid var(--ouro);
+    padding:13px 15px; border-radius:0 6px 6px 0; margin-bottom:22px;
+    font-size:14px; white-space:pre-wrap;
+  }
+  table { width:100%; border-collapse:collapse; margin-bottom:24px; font-size:14px; }
+  th {
+    text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.05em;
+    color:var(--cinza); padding:8px 10px; border-bottom:2px solid var(--borda);
+  }
+  td { padding:9px 10px; border-bottom:1px solid var(--borda); }
+  code { font-family:ui-monospace,Menlo,monospace; font-size:13px; }
+  h2 {
+    font-size:14px; font-weight:600; text-transform:uppercase; letter-spacing:.05em;
+    color:var(--cinza); margin:26px 0 12px; padding-top:20px; border-top:1px solid var(--borda);
+  }
+  input[type=date], input[type=text], textarea, select {
+    width:100%; padding:10px 12px; border:1px solid var(--borda); border-radius:7px;
+    font-family:inherit; font-size:14px; background:#fff;
+  }
+  input:focus, textarea:focus, select:focus {
+    outline:none; border-color:var(--laranja); box-shadow:0 0 0 3px rgba(253,150,0,.15);
+  }
+  .grupo { margin-bottom:16px; }
+  .grupo label {
+    display:block; font-size:13px; font-weight:600; margin-bottom:5px;
+  }
+  .grupo small { display:block; color:var(--cinza); font-size:12px; margin-top:4px; }
+  .acoes { display:flex; gap:10px; flex-wrap:wrap; margin-top:22px; }
+  button {
+    font-family:inherit; font-size:14px; font-weight:600; padding:12px 22px;
+    border:none; border-radius:7px; cursor:pointer; transition:filter .15s;
+  }
+  button:hover:not(:disabled) { filter:brightness(1.08); }
+  button:disabled { opacity:.55; cursor:not-allowed; }
+  .b-ok { background:var(--verde); color:#fff; }
+  .b-no { background:#fff; color:var(--verm); border:1px solid var(--verm); }
+  .aviso {
+    padding:14px 16px; border-radius:8px; font-size:14px; margin-bottom:20px;
+  }
+  .a-ok   { background:#e8f3ee; color:#1f4d38; border:1px solid #bcdccd; }
+  .a-erro { background:#fdeaea; color:#7a2222; border:1px solid #f0c0c0; }
+  .a-info { background:#fff6e6; color:#7a5200; border:1px solid #f3dcae; }
+  footer {
+    text-align:center; font-size:12px; color:var(--cinza); margin-top:22px;
+  }
+  .oculto { display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Confirmação de chamado</h1>
+    <p>MecRoc Engenharia · Controle de anuidades EWS</p>
+  </header>
+  <div class="card">
+    <div id="carregando">Carregando o chamado...</div>
+    <div id="conteudo" class="oculto"></div>
+  </div>
+  <footer>MecRoc Engenharia LTDA · www.mecroc.com.br</footer>
+</div>
+
+<script>
+'use strict';
+const SB_URL = '__SUPABASE_URL__';
+const SB_KEY = '__SUPABASE_ANON_KEY__';
+
+const TIPOS = {
+  ativacao:'Ativação de plano', suspensao:'Suspensão de plano',
+  reativacao:'Reativação de plano', transferencia:'Transferência entre devices',
+  alteracao_plano:'Alteração de plano', cancelamento:'Cancelamento de plano',
+};
+const STATUS = {
+  aberto:'Aberto', executado:'Executado', recusado:'Recusado', cancelado:'Cancelado',
+};
+
+const token = new URLSearchParams(location.search).get('t') || '';
+let sb = null;
+
+function fmt(d) {
+  if (!d) return '–';
+  const s = String(d).slice(0, 10).split('-');
+  return `${s[2]}/${s[1]}/${s[0]}`;
+}
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => (
+    { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+function aviso(classe, texto) {
+  document.getElementById('carregando').classList.add('oculto');
+  const el = document.getElementById('conteudo');
+  el.classList.remove('oculto');
+  el.innerHTML = `<div class="aviso ${classe}">${esc(texto)}</div>`;
+}
+
+async function carregar() {
+  if (SB_URL.indexOf('__') === 0) {
+    return aviso('a-erro', 'Página ainda não publicada com as credenciais. Avise a MecRoc.');
+  }
+  if (!token) {
+    return aviso('a-erro', 'Link incompleto. Use o endereço exatamente como veio no e-mail.');
+  }
+  sb = supabase.createClient(SB_URL, SB_KEY);
+
+  const { data, error } = await sb.rpc('chamado_por_token', { p_token: token });
+  if (error) return aviso('a-erro', 'Não foi possível abrir o chamado: ' + error.message);
+  if (!data || data.erro) {
+    const m = {
+      token_invalido: 'Link inválido.',
+      nao_encontrado: 'Chamado não encontrado. O link pode ter sido digitado errado.',
+    }[data && data.erro] || 'Chamado não encontrado.';
+    return aviso('a-erro', m);
+  }
+  desenhar(data);
+}
+
+function desenhar(c) {
+  document.getElementById('carregando').classList.add('oculto');
+  const el = document.getElementById('conteudo');
+  el.classList.remove('oculto');
+
+  const itens = c.itens || [];
+  const temDestino = itens.some(i => i.imei_destino);
+
+  let topo = '';
+  if (c.status === 'executado') {
+    topo = `<div class="aviso a-ok">Este chamado já foi confirmado como executado em
+            <strong>${fmt(c.data_execucao)}</strong>. Nada mais a fazer.</div>`;
+  } else if (c.status === 'recusado') {
+    topo = `<div class="aviso a-erro">Este chamado foi recusado.
+            Motivo: ${esc(c.motivo_recusa || '–')}</div>`;
+  } else if (c.status === 'cancelado') {
+    topo = `<div class="aviso a-info">Este chamado foi cancelado pela MecRoc
+            e não deve ser executado.</div>`;
+  }
+
+  el.innerHTML = `
+    ${topo}
+    <div class="linha">
+      <div class="campo"><label>Chamado</label><p><code>${esc(c.numero)}</code></p></div>
+      <div class="campo"><label>Tipo</label><p>${esc(TIPOS[c.tipo] || c.tipo)}</p></div>
+      <div class="campo"><label>Situação</label><p>${esc(STATUS[c.status] || c.status)}</p></div>
+    </div>
+    <div class="linha">
+      <div class="campo"><label>Aberto em</label><p>${fmt(c.criado_em)}</p></div>
+      <div class="campo"><label>Solicitante</label><p>${esc(c.solicitante || '–')}</p></div>
+      <div class="campo"><label>Data pedida</label><p>${fmt(c.data_solicitada)}</p></div>
+    </div>
+    <div class="just">${esc(c.justificativa || 'Sem justificativa informada.')}</div>
+
+    <table>
+      <thead><tr>
+        <th>Equipamento</th><th>IMEI</th>
+        ${temDestino ? '<th>Device de destino</th>' : ''}
+        <th>Local</th><th>Cliente</th>
+      </tr></thead>
+      <tbody>${itens.map(i => `<tr>
+        <td><code>${esc(i.serial || '–')}</code></td>
+        <td><code>${esc(i.imei || '–')}</code></td>
+        ${temDestino ? `<td><code>${esc(i.imei_destino || '–')}</code></td>` : ''}
+        <td>${esc(i.local || '–')}</td>
+        <td>${esc(i.cliente || '–')}</td>
+      </tr>`).join('')}</tbody>
+    </table>
+
+    ${c.status !== 'aberto' ? '' : `
+    <h2>Resposta da EWS</h2>
+    <div class="grupo">
+      <label for="quem">Quem está respondendo *</label>
+      <input type="text" id="quem" placeholder="Nome de quem executou na EWS" />
+    </div>
+    <div class="grupo">
+      <label for="dataexec">Data real da execução *</label>
+      <input type="date" id="dataexec" value="${new Date().toISOString().slice(0,10)}"
+             max="${new Date().toISOString().slice(0,10)}" />
+      <small>Informe o dia em que a operação foi de fato executada, não o dia de hoje
+             se tiver sido antes. É esta data que entra na cobrança.</small>
+    </div>
+    <div class="grupo">
+      <label for="obs">Observações (opcional)</label>
+      <textarea id="obs" rows="3" placeholder="Algo que a MecRoc precise saber"></textarea>
+    </div>
+    <div class="grupo oculto" id="grupo-motivo">
+      <label for="motivo">Motivo da recusa *</label>
+      <textarea id="motivo" rows="3" placeholder="Por que o chamado não pode ser executado"></textarea>
+    </div>
+    <div class="acoes">
+      <button class="b-ok" id="btn-ok" onclick="confirmar()">Confirmar execução</button>
+      <button class="b-no" id="btn-no" onclick="recusar()">Não é possível executar</button>
+    </div>`}`;
+}
+
+let modoRecusa = false;
+
+async function confirmar() {
+  const quem = document.getElementById('quem').value.trim();
+  const data = document.getElementById('dataexec').value;
+  const obs  = document.getElementById('obs').value.trim();
+  if (!quem) return alert('Informe quem está respondendo.');
+  if (!data) return alert('Informe a data real da execução.');
+
+  travar(true);
+  const { data: r, error } = await sb.rpc('confirmar_chamado', {
+    p_token: token, p_data_execucao: data,
+    p_executado_por: quem, p_observacoes: obs || null,
+  });
+  travar(false);
+
+  if (error) return alert('Erro ao confirmar: ' + error.message);
+  if (r && r.erro) return alert(mensagemErro(r));
+  aviso('a-ok', `Chamado ${r.numero} confirmado como executado em ${fmt(data)}. ` +
+                'A MecRoc já foi notificada. Obrigado.');
+}
+
+async function recusar() {
+  if (!modoRecusa) {
+    modoRecusa = true;
+    document.getElementById('grupo-motivo').classList.remove('oculto');
+    document.getElementById('btn-no').textContent = 'Enviar recusa';
+    document.getElementById('motivo').focus();
+    return;
+  }
+  const quem   = document.getElementById('quem').value.trim();
+  const motivo = document.getElementById('motivo').value.trim();
+  if (!quem)   return alert('Informe quem está respondendo.');
+  if (!motivo) return alert('Escreva o motivo da recusa.');
+
+  travar(true);
+  const { data: r, error } = await sb.rpc('recusar_chamado', {
+    p_token: token, p_motivo: motivo, p_executado_por: quem,
+  });
+  travar(false);
+
+  if (error) return alert('Erro ao enviar: ' + error.message);
+  if (r && r.erro) return alert(mensagemErro(r));
+  aviso('a-info', `Recusa do chamado ${r.numero} registrada. A MecRoc já foi notificada.`);
+}
+
+function mensagemErro(r) {
+  return {
+    ja_respondido:          'Este chamado já foi respondido.',
+    data_obrigatoria:       'Informe a data da execução.',
+    data_futura:            'A data não pode ser no futuro.',
+    responsavel_obrigatorio:'Informe quem está respondendo.',
+    motivo_obrigatorio:     'Escreva o motivo da recusa.',
+    nao_encontrado:         'Chamado não encontrado.',
+  }[r.erro] || ('Não foi possível concluir: ' + r.erro);
+}
+
+function travar(v) {
+  const a = document.getElementById('btn-ok');
+  const b = document.getElementById('btn-no');
+  if (a) a.disabled = v;
+  if (b) b.disabled = v;
+}
+
+carregar();
+</script>
+</body>
+</html>

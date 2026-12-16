@@ -91,6 +91,9 @@ let planos        = [];
 let locais        = [];
 let instalacoes   = []; // equipamentos instalados em locais (com anuidade)
 let eventos       = [];
+let configs       = []; // tabela configuracoes (política de ciclo, e-mail da EWS)
+let chamados      = []; // chamados abertos para a EWS
+let chamadoItens  = []; // equipamentos de cada chamado
 
 let chartStatusInst = null;
 let chartLocaisCliente = null;
@@ -110,7 +113,8 @@ const pageState = {
 const pageTitles = {
   dashboard:'Dashboard', locais:'Locais de Monitoramento',
   clientes:'Clientes', equipamentos:'Equipamentos',
-  planos:'Planos EWS Monitoring', gantt:'Gráfico Gantt', eventos:'Histórico de Eventos',
+  planos:'Planos EWS Monitoring', chamados:'Chamados EWS',
+  gantt:'Gráfico Gantt', eventos:'Histórico de Eventos',
 };
 
 function navTo(page) {
@@ -130,6 +134,7 @@ function loadPage(page) {
     case 'clientes':     renderTabelaClientes();     break;
     case 'equipamentos': renderTabelaEquipamentos(); break;
     case 'planos':       renderTabelaPlanos();       break;
+    case 'chamados':     renderTabelaChamados();     break;
     case 'gantt':        initFiltrosGantt();         break;
     case 'eventos':      renderTabelaEventos();      break;
   }
@@ -1202,22 +1207,29 @@ function excluirEquipamento(id){
 // ════════════════════════════════════════════════════════════
 function renderTabelaPlanos(){
   const st=pageState.planos; const search=st.search.toLowerCase();
+  const fOrigem=document.getElementById('filter-origem-planos')?.value||'';
+  const fCiclo =document.getElementById('filter-ciclo-planos')?.value||'';
+
   let dados=planos.filter(p=>{
     const match=!search||
       (p.codigo_plano||'').toLowerCase().includes(search)||
-      (p.serial_atual||'').toLowerCase().includes(search);
-    return match&&(!st.filter||p.status===st.filter);
+      (p.serial_atual||'').toLowerCase().includes(search)||
+      (p.imei||'').toLowerCase().includes(search);
+    if(!match) return false;
+    if(st.filter && p.status!==st.filter) return false;
+    if(fOrigem && (p.origem||'instalado')!==fOrigem) return false;
+    if(fCiclo && calcularCiclo(p).situacao!==fCiclo) return false;
+    return true;
   });
+
+  atualizarResumoCiclo();
   const totalPag=Math.max(1,Math.ceil(dados.length/st.perPage));
   st.page=Math.min(st.page,totalPag);
   const slice=dados.slice((st.page-1)*st.perPage,st.page*st.perPage);
   const tbody=document.getElementById('tbody-planos');
 
   tbody.innerHTML=slice.length?slice.map(p=>{
-    const dias=diasParaVencer(p.data_vencimento_ews);
-    const vencCls=dias!==null?(dias<0?'venc-critico':dias<=30?'venc-alerta':''):'';
-    const vencTxt=p.data_vencimento_ews
-      ?(dias<0?`Vencido (${fmtData(p.data_vencimento_ews)})`:`${fmtData(p.data_vencimento_ews)} (${dias}d)`):'–';
+    const ciclo=calcularCiclo(p);
 
     // Botões de ação por status
     let btnsAcao='';
@@ -1236,16 +1248,27 @@ function renderTabelaPlanos(){
     btnsAcao+=`<button class="btn btn-sm btn-primary btn-icon" title="Editar" onclick="editarPlano('${p.id}')"><i class="fa-solid fa-pen"></i></button>`;
     btnsAcao+=`<button class="btn btn-sm btn-danger btn-icon" title="Excluir" onclick="excluirPlano('${p.id}')"><i class="fa-solid fa-trash"></i></button>`;
 
+    const corCiclo={estoque:'inativo',gratis:'ativo',ponte:'warning',
+                    anual:'ativo',indefinida:'danger'}[ciclo.situacao]||'inativo';
+    const rotCiclo={estoque:'Em estoque',gratis:'Ano grátis',ponte:'Ponte',
+                    anual:'Anual',indefinida:'Faltam datas'}[ciclo.situacao]||ciclo.situacao;
+
     return `<tr>
       <td><code>${p.codigo_plano}</code></td>
-      <td>${p.tipo_plano||'–'}</td>
       <td>${p.serial_atual?`<code>${p.serial_atual}</code>`:'<span style="color:#94a3b8">–</span>'}</td>
+      <td>${p.imei?`<code>${p.imei}</code>`:'<span style="color:#94a3b8">–</span>'}</td>
+      <td>${(p.origem||'instalado')==='estoque'
+            ?'<span class="badge badge-inativo">Estoque</span>'
+            :'<span class="badge badge-ativo">Instalado</span>'}</td>
       <td>${badge(p.status)}</td>
-      <td>${p.data_ativacao?fmtData(p.data_ativacao):'<span style="color:#94a3b8">Não ativado</span>'}</td>
-      <td class="${vencCls}">${vencTxt}</td>
+      <td>${ciclo.inicioCobranca?fmtBR(ciclo.inicioCobranca):'<span style="color:#94a3b8">–</span>'}</td>
+      <td title="${ciclo.rotulo}"><span class="badge badge-${corCiclo}">${rotCiclo}</span></td>
+      <td>${ciclo.alinhamento?fmtBR(ciclo.alinhamento):'–'}</td>
+      <td>${ciclo.situacao==='estoque'?'<span style="color:#94a3b8">–</span>'
+            :`${fmtUSD(ciclo.valorPonte)}${ciclo.diasPonte?` <small style="color:#64748b">(${ciclo.diasPonte}d)</small>`:''}`}</td>
       <td><div class="action-btns">${btnsAcao}</div></td>
     </tr>`;
-  }).join(''):`<tr><td colspan="7"><p class="empty-state"><i class="fa-solid fa-satellite"></i>Nenhum plano cadastrado.</p></td></tr>`;
+  }).join(''):`<tr><td colspan="10"><p class="empty-state"><i class="fa-solid fa-satellite"></i>Nenhum plano cadastrado.</p></td></tr>`;
 
   renderPagination('pagination-planos',totalPag,st.page,pg=>{st.page=pg;renderTabelaPlanos();});
 }
@@ -1256,13 +1279,108 @@ document.getElementById('search-planos').addEventListener('input',e=>{
 document.getElementById('filter-status-planos').addEventListener('change',e=>{
   pageState.planos.filter=e.target.value;pageState.planos.page=1;renderTabelaPlanos();
 });
+['filter-origem-planos','filter-ciclo-planos'].forEach(id=>{
+  document.getElementById(id)?.addEventListener('change',()=>{
+    pageState.planos.page=1;renderTabelaPlanos();
+  });
+});
+['search-chamados','filter-status-chamados'].forEach(id=>{
+  const el=document.getElementById(id);
+  el?.addEventListener(id.startsWith('search')?'input':'change',()=>renderTabelaChamados());
+});
+
+// ── RESUMO DO CICLO (painel acima da tabela) ─────────────────
+function atualizarResumoCiclo(){
+  const el=document.getElementById('ciclo-total');
+  if(!el) return;
+  let ponte=0,gratis=0,valor=0;
+  planos.forEach(p=>{
+    const c=calcularCiclo(p);
+    if(c.situacao==='ponte'){ponte++;valor+=c.valorPonte||0;}
+    if(c.situacao==='gratis'){gratis++;valor+=c.valorPonte||0;}
+    if(c.situacao==='estoque')gratis++;
+  });
+  el.textContent=planos.length;
+  document.getElementById('ciclo-ponte').textContent=ponte;
+  document.getElementById('ciclo-gratis').textContent=gratis;
+  document.getElementById('ciclo-valor').textContent=fmtUSD(Math.round(valor*100)/100);
+  document.getElementById('ciclo-politica').textContent=
+    cicloConfig.ciclo_tipo==='semestral'
+      ? 'semestral, alinhando em 30/06 e 31/12'
+      : 'anual, alinhando em 31/12';
+}
+
+// ── CARGA DA BASE EWS ────────────────────────────────────────
+// Lê um JSON montado a partir do Orion e das faturas da EWS e
+// substitui o controle de planos. O arquivo é escolhido na hora:
+// a base de equipamentos NÃO fica no repositório, que é público.
+async function carregarBaseEWS(){
+  if(window.auth&&!auth.ehAdmin())
+    return showToast('Só o administrador pode recarregar a base EWS.','error');
+
+  const input=document.createElement('input');
+  input.type='file'; input.accept='.json';
+  input.onchange=async e=>{
+    const file=e.target.files[0]; if(!file) return;
+    try{
+      const d=JSON.parse(await file.text());
+      const lista=d.planos||d;
+      if(!Array.isArray(lista)||!lista.length) throw new Error('arquivo sem planos');
+      if(!confirm(
+        `Carregar ${lista.length} equipamentos de "${file.name}"?\n\n`+
+        'Isto substitui TODOS os planos atuais. Locais, clientes, instalações, '+
+        'eventos e chamados não são tocados.'
+      )) return;
+
+      showToast('Carregando a base EWS...','warning');
+      const res=await db.substituirPlanos(lista);
+      await dbCarregar();
+      renderTabelaPlanos();
+      showToast(`${res.total} equipamentos carregados, ${res.religados} instalações religadas.`);
+    }catch(err){
+      showToast('Falha na carga: '+err.message,'error');
+    }
+  };
+  input.click();
+}
+
+// ── POLÍTICA DE CICLO ────────────────────────────────────────
+function abrirModalCiclo(){
+  if(window.auth&&!auth.ehAdmin())
+    return showToast('Só o administrador altera a política de ciclo.','error');
+  const v=k=>{const l=configs.find(c=>c.chave===k);return l?l.valor:'';};
+  document.getElementById('cfg-ciclo-tipo').value=v('ciclo_tipo')||'anual';
+  document.getElementById('cfg-valor-usd').value=v('valor_anuidade_usd')||'308.00';
+  document.getElementById('cfg-meses-gratis').value=v('meses_gratis_novo')||'12';
+  document.getElementById('cfg-email-ews').value=v('email_suporte_ews')||'';
+  abrirModal('modal-ciclo');
+}
+
+async function salvarConfigCiclo(){
+  const pares=[
+    ['ciclo_tipo',        document.getElementById('cfg-ciclo-tipo').value],
+    ['valor_anuidade_usd',document.getElementById('cfg-valor-usd').value],
+    ['meses_gratis_novo', document.getElementById('cfg-meses-gratis').value],
+    ['email_suporte_ews', document.getElementById('cfg-email-ews').value.trim()],
+  ];
+  try{
+    for(const [k,v] of pares) await db.salvarConfig(k,v);
+    fecharModal('modal-ciclo');
+    await dbCarregar();
+    renderTabelaPlanos();
+    showToast('Política de ciclo atualizada.');
+  }catch(e){ /* erro já mostrado */ }
+}
 
 // ── CADASTRO / EDIÇÃO BÁSICA ─────────────────────────────────
 function abrirModalPlano(){
   document.getElementById('plano-id').value='';
   document.getElementById('form-plano').reset();
   document.getElementById('modal-plano-title').textContent='Novo Plano EWS';
+  document.getElementById('plano-origem').value='instalado';
+  document.getElementById('plano-valor-usd').value=cicloConfig.valor_anuidade_usd;
   popularSelectEquipPlano('plano-serial', null);
+  atualizarCamposPlano();
   abrirModal('modal-plano');
 }
 function editarPlano(id){
@@ -1276,9 +1394,53 @@ function editarPlano(id){
   document.getElementById('plano-data-vencimento').value = toInputDate(p.data_vencimento_ews);
   document.getElementById('plano-valor-anuidade').value  = p.valor_anuidade_ews||'';
   document.getElementById('plano-obs').value             = p.observacoes||'';
+  document.getElementById('plano-imei').value            = p.imei||'';
+  document.getElementById('plano-origem').value          = p.origem||'instalado';
+  document.getElementById('plano-data-instalacao').value = toInputDate(p.data_instalacao);
+  document.getElementById('plano-pago-ate').value        = toInputDate(p.pago_ate);
+  document.getElementById('plano-fim-gratis').value      = toInputDate(p.fim_ano_gratis);
+  document.getElementById('plano-valor-usd').value       = p.valor_anual_usd||cicloConfig.valor_anuidade_usd;
   popularSelectEquipPlano('plano-serial', p.serial_atual);
+  atualizarCamposPlano();
   abrirModal('modal-plano');
 }
+
+/**
+ * Mostra só os campos que fazem sentido para a origem escolhida
+ * e recalcula a prévia do ciclo enquanto a pessoa digita.
+ */
+function atualizarCamposPlano(){
+  const origem=document.getElementById('plano-origem').value;
+  document.getElementById('grupo-pago-ate').style.display   = origem==='estoque'?'none':'';
+  document.getElementById('grupo-fim-gratis').style.display = origem==='estoque'?'':'none';
+
+  const c=calcularCiclo({
+    origem,
+    data_ativacao:   document.getElementById('plano-data-ativacao').value||null,
+    pago_ate:        document.getElementById('plano-pago-ate').value||null,
+    fim_ano_gratis:  document.getElementById('plano-fim-gratis').value||null,
+    valor_anual_usd: Number(document.getElementById('plano-valor-usd').value)||cicloConfig.valor_anuidade_usd,
+  });
+
+  const el=document.getElementById('previa-ciclo');
+  if(c.situacao==='estoque'){
+    el.textContent='Em estoque: nenhum custo até a ativação. O ano grátis começa a contar no dia em que a EWS ativar.';
+  } else if(c.situacao==='indefinida'){
+    el.textContent='Faltam datas para calcular. '+
+      (origem==='estoque'?'Informe a data de ativação.':'Informe até quando a anuidade está paga.');
+  } else {
+    el.innerHTML=`Cobrança começa em <strong>${fmtBR(c.inicioCobranca)}</strong>, `+
+      `alinha em <strong>${fmtBR(c.alinhamento)}</strong>. `+
+      (c.jaAlinhado
+        ? `Já alinhado: ano cheio de <strong>${fmtUSD(c.valorAnual)}</strong>.`
+        : `Ponte de <strong>${c.diasPonte} dias</strong> = <strong>${fmtUSD(c.valorPonte)}</strong>, `+
+          `depois ano cheio de ${fmtUSD(c.valorAnual)}.`);
+  }
+}
+
+['plano-data-ativacao','plano-pago-ate','plano-fim-gratis','plano-valor-usd'].forEach(id=>{
+  document.getElementById(id)?.addEventListener('change',atualizarCamposPlano);
+});
 async function salvarPlano(){
   const id=document.getElementById('plano-id').value;
   const codigo=document.getElementById('plano-codigo').value.trim();
@@ -1292,6 +1454,12 @@ async function salvarPlano(){
     data_vencimento_ews: document.getElementById('plano-data-vencimento').value||null,
     valor_anuidade_ews:  Number(document.getElementById('plano-valor-anuidade').value)||0,
     observacoes:       document.getElementById('plano-obs').value.trim(),
+    imei:              document.getElementById('plano-imei').value.trim()||null,
+    origem:            document.getElementById('plano-origem').value,
+    data_instalacao:   document.getElementById('plano-data-instalacao').value||null,
+    pago_ate:          document.getElementById('plano-pago-ate').value||null,
+    fim_ano_gratis:    document.getElementById('plano-fim-gratis').value||null,
+    valor_anual_usd:   Number(document.getElementById('plano-valor-usd').value)||cicloConfig.valor_anuidade_usd,
   };
   if(id){
     const idx=planos.findIndex(x=>x.id===id);
