@@ -248,6 +248,8 @@
       <button class="btn btn-secondary" onclick="carregarBaseEWS()"
               title="Substitui os planos pela base conferida do Orion + faturas EWS">
         <i class="fa-solid fa-cloud-arrow-down"></i> Carregar base EWS</button>
+      <input type="file" id="arquivo-base-ews" accept=".json"
+             style="display:none" onchange="aoEscolherBaseEWS(event)" />
     </div>
 
     <!-- Resumo do ciclo -->

@@ -1318,30 +1318,37 @@ async function carregarBaseEWS(){
   if(window.auth&&!auth.ehAdmin())
     return showToast('Só o administrador pode recarregar a base EWS.','error');
 
-  const input=document.createElement('input');
-  input.type='file'; input.accept='.json';
-  input.onchange=async e=>{
-    const file=e.target.files[0]; if(!file) return;
-    try{
-      const d=JSON.parse(await file.text());
-      const lista=d.planos||d;
-      if(!Array.isArray(lista)||!lista.length) throw new Error('arquivo sem planos');
-      if(!confirm(
-        `Carregar ${lista.length} equipamentos de "${file.name}"?\n\n`+
-        'Isto substitui TODOS os planos atuais. Locais, clientes, instalações, '+
-        'eventos e chamados não são tocados.'
-      )) return;
+  document.getElementById('arquivo-base-ews').click();
+}
 
-      showToast('Carregando a base EWS...','warning');
-      const res=await db.substituirPlanos(lista);
-      await dbCarregar();
-      renderTabelaPlanos();
-      showToast(`${res.total} equipamentos carregados, ${res.religados} instalações religadas.`);
-    }catch(err){
-      showToast('Falha na carga: '+err.message,'error');
-    }
-  };
-  input.click();
+/** Processa o arquivo escolhido no input oculto. */
+function aoEscolherBaseEWS(e){
+  const file=e.target.files[0];
+  e.target.value='';            // permite recarregar o mesmo arquivo depois
+  if(file) processarBaseEWS(file,true);
+}
+
+async function processarBaseEWS(file,perguntar){
+  try{
+    const d=JSON.parse(await file.text());
+    const lista=d.planos||d;
+    if(!Array.isArray(lista)||!lista.length) throw new Error('arquivo sem planos');
+    if(perguntar && !confirm(
+      `Carregar ${lista.length} equipamentos de "${file.name}"?\n\n`+
+      'Isto substitui TODOS os planos atuais. Locais, clientes, instalações, '+
+      'eventos e chamados não são tocados.'
+    )) return;
+
+    showToast('Carregando a base EWS...','warning');
+    const res=await db.substituirPlanos(lista);
+    await dbCarregar();
+    renderTabelaPlanos();
+    showToast(`${res.total} equipamentos carregados, ${res.religados} instalações religadas.`);
+    return res;
+  }catch(err){
+    showToast('Falha na carga: '+err.message,'error');
+    throw err;
+  }
 }
 
 // ── POLÍTICA DE CICLO ────────────────────────────────────────
