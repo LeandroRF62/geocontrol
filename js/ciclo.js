@@ -107,32 +107,39 @@ function calcularCiclo(plano, cfg) {
     rotulo:          '–',
   };
 
-  // ── Em estoque, sem ativação e sem ano grátis em curso ─────
-  if (origem === 'estoque' && !plano.data_ativacao && !plano.fim_ano_gratis) {
+  // ── De quando começa a contar a cobrança ───────────────────
+  // Precedência, da mais forte para a mais fraca:
+  //   1. fim do ano grátis, se houver (os "Prepaid" da EWS), mesmo
+  //      em equipamento já instalado;
+  //   2. data já paga, mesmo em equipamento de estoque: se a EWS
+  //      está cobrando, o custo tem de aparecer, ainda que a
+  //      cobrança seja indevida e esteja marcada para questionar;
+  //   3. equipamento novo ativado: um ano a partir da ativação.
+  const pago = plano.pago_ate || plano.data_vencimento_ews;
+
+  if (plano.fim_ano_gratis) {
+    out.fimAnoGratis = _iso(_d(plano.fim_ano_gratis));
+    out.inicioCobranca = out.fimAnoGratis;
+  } else if (pago) {
+    out.inicioCobranca = _iso(_d(pago));
+  } else if (origem === 'estoque' && plano.data_ativacao) {
+    const fim = _somaMeses(_d(plano.data_ativacao), c.meses_gratis_novo);
+    out.fimAnoGratis = _iso(fim);
+    out.inicioCobranca = _iso(fim);
+  } else if (origem === 'estoque') {
     out.situacao = 'estoque';
     out.valorPonte = 0;
     out.rotulo = 'Em estoque, sem custo até a ativação';
     return out;
   }
 
-  // ── Define de quando começa a contar a cobrança ────────────
-  // O ano grátis manda sempre que existir, mesmo em equipamento
-  // já instalado: é o caso dos que a EWS marca como "Prepaid".
-  if (plano.fim_ano_gratis) {
-    out.fimAnoGratis = _iso(_d(plano.fim_ano_gratis));
-    out.inicioCobranca = out.fimAnoGratis;
-  } else if (origem === 'estoque') {
-    const fim = _somaMeses(_d(plano.data_ativacao), c.meses_gratis_novo);
-    out.fimAnoGratis = _iso(fim);
-    out.inicioCobranca = _iso(fim);
-  } else {
-    // Já instalado: a cobrança recomeça quando acaba o período pago
-    const pago = plano.pago_ate || plano.data_vencimento_ews;
-    out.inicioCobranca = pago ? _iso(_d(pago)) : null;
-  }
-
   if (!out.inicioCobranca) {
-    out.rotulo = 'Faltam datas para calcular';
+    // Instalado, mas sem nenhuma data de cobrança conhecida: é o caso
+    // dos que não constam na fatura da EWS (retirados, descontinuados,
+    // em manutenção ou sem plano contratado). Não é erro de cadastro.
+    out.situacao = 'sem_cobranca';
+    out.valorPonte = 0;
+    out.rotulo = 'Sem cobrança conhecida. Não consta na fatura da EWS.';
     return out;
   }
 

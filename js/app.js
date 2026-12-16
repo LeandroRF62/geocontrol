@@ -1250,10 +1250,10 @@ function renderTabelaPlanos(){
     btnsAcao+=`<button class="btn btn-sm btn-primary btn-icon" title="Editar" onclick="editarPlano('${p.id}')"><i class="fa-solid fa-pen"></i></button>`;
     btnsAcao+=`<button class="btn btn-sm btn-danger btn-icon" title="Excluir" onclick="excluirPlano('${p.id}')"><i class="fa-solid fa-trash"></i></button>`;
 
-    const corCiclo={estoque:'inativo',gratis:'ativo',ponte:'warning',
-                    anual:'ativo',indefinida:'danger'}[ciclo.situacao]||'inativo';
-    const rotCiclo={estoque:'Em estoque',gratis:'Ano grátis',ponte:'Ponte',
-                    anual:'Anual',indefinida:'Faltam datas'}[ciclo.situacao]||ciclo.situacao;
+    const corCiclo={estoque:'inativo',gratis:'ativo',ponte:'warning',anual:'ativo',
+                    sem_cobranca:'inativo',indefinida:'danger'}[ciclo.situacao]||'inativo';
+    const rotCiclo={estoque:'Em estoque',gratis:'Ano grátis',ponte:'Ponte',anual:'Anual',
+                    sem_cobranca:'Sem cobrança',indefinida:'Faltam datas'}[ciclo.situacao]||ciclo.situacao;
 
     return `<tr>
       <td><code>${p.codigo_plano}</code></td>
