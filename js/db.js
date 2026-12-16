@@ -324,7 +324,16 @@ const db = {
       const { data, error } = await _sb.functions.invoke('enviar-chamado', {
         body: { id_chamado: idChamado },
       });
-      if (error) return { erro: error.message };
+      if (error) {
+        // O cliente do Supabase devolve só "non-2xx status code" e descarta
+        // o corpo. O motivo real está na resposta, e é ele que interessa:
+        // "e-mail do suporte da EWS não configurado", o que o Resend recusou, etc.
+        try {
+          const corpo = await error.context.json();
+          if (corpo && corpo.erro) return { erro: corpo.erro };
+        } catch (_) { /* resposta sem JSON: fica a mensagem genérica */ }
+        return { erro: error.message };
+      }
       return data || { ok: true };
     } catch (e) {
       return { erro: e.message };
