@@ -138,7 +138,15 @@ async function carregar() {
   if (!token) {
     return aviso('a-erro', 'Link incompleto. Use o endereço exatamente como veio no e-mail.');
   }
-  sb = supabase.createClient(SB_URL, SB_KEY);
+  // Sempre anônima. Sem isto a página herdaria a sessão de quem da MecRoc
+  // estivesse logado no app, já que roda no mesmo domínio.
+  sb = supabase.createClient(SB_URL, SB_KEY, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    },
+  });
 
   const { data, error } = await sb.rpc('chamado_por_token', { p_token: token });
   if (error) return aviso('a-erro', 'Não foi possível abrir o chamado: ' + error.message);
