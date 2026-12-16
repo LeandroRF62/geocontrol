@@ -1209,6 +1209,7 @@ function renderTabelaPlanos(){
   const st=pageState.planos; const search=st.search.toLowerCase();
   const fOrigem=document.getElementById('filter-origem-planos')?.value||'';
   const fCiclo =document.getElementById('filter-ciclo-planos')?.value||'';
+  const fClass =document.getElementById('filter-classif-planos')?.value||'';
 
   let dados=planos.filter(p=>{
     const match=!search||
@@ -1218,6 +1219,7 @@ function renderTabelaPlanos(){
     if(!match) return false;
     if(st.filter && p.status!==st.filter) return false;
     if(fOrigem && (p.origem||'instalado')!==fOrigem) return false;
+    if(fClass && p.classificacao!==fClass) return false;
     if(fCiclo && calcularCiclo(p).situacao!==fCiclo) return false;
     return true;
   });
@@ -1266,9 +1268,15 @@ function renderTabelaPlanos(){
       <td>${ciclo.alinhamento?fmtBR(ciclo.alinhamento):'–'}</td>
       <td>${ciclo.situacao==='estoque'?'<span style="color:#94a3b8">–</span>'
             :`${fmtUSD(ciclo.valorPonte)}${ciclo.diasPonte?` <small style="color:#64748b">(${ciclo.diasPonte}d)</small>`:''}`}</td>
+      <td>${p.classificacao
+            ?`<span class="badge badge-${({Questionar:'danger','Atenção':'warning',
+                                           Confirmar:'suspenso',OK:'ativo'})[p.classificacao]||'inativo'}"
+                     title="${(p.observacao_auditoria||'').replace(/"/g,'&quot;')}"
+               >${p.classificacao}</span>`
+            :'<span style="color:#94a3b8">–</span>'}</td>
       <td><div class="action-btns">${btnsAcao}</div></td>
     </tr>`;
-  }).join(''):`<tr><td colspan="10"><p class="empty-state"><i class="fa-solid fa-satellite"></i>Nenhum plano cadastrado.</p></td></tr>`;
+  }).join(''):`<tr><td colspan="11"><p class="empty-state"><i class="fa-solid fa-satellite"></i>Nenhum plano cadastrado.</p></td></tr>`;
 
   renderPagination('pagination-planos',totalPag,st.page,pg=>{st.page=pg;renderTabelaPlanos();});
 }
@@ -1279,7 +1287,7 @@ document.getElementById('search-planos').addEventListener('input',e=>{
 document.getElementById('filter-status-planos').addEventListener('change',e=>{
   pageState.planos.filter=e.target.value;pageState.planos.page=1;renderTabelaPlanos();
 });
-['filter-origem-planos','filter-ciclo-planos'].forEach(id=>{
+['filter-origem-planos','filter-ciclo-planos','filter-classif-planos'].forEach(id=>{
   document.getElementById(id)?.addEventListener('change',()=>{
     pageState.planos.page=1;renderTabelaPlanos();
   });
