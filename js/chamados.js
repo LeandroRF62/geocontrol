@@ -132,6 +132,25 @@ function atualizarCamposChamado() {
     cancelamento:  'Cancelamento definitivo do plano deste equipamento.',
   }[tipo] || '';
   document.getElementById('chamado-dica').textContent = dica;
+  mostrarDestinatario();
+}
+
+/** Deixa claro, na hora de abrir, para quem o chamado vai. */
+function mostrarDestinatario() {
+  const el = document.getElementById('chamado-destinatario');
+  if (!el) return;
+  const para = cfgValor('email_suporte_ews', '');
+  if (para) {
+    el.innerHTML = `<i class="fa-solid fa-envelope" style="color:#64748b"></i> ` +
+      `Será enviado para <strong>${para.split(',').map(e => e.trim()).join(', ')}</strong>. ` +
+      `<a href="#" onclick="fecharModal('modal-chamado');abrirModalCiclo();return false;">Alterar</a>`;
+    el.style.color = '#475569';
+  } else {
+    el.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> ` +
+      `Nenhum e-mail da EWS cadastrado, então o chamado será aberto mas não sai e-mail. ` +
+      `<a href="#" onclick="fecharModal('modal-chamado');abrirModalCiclo();return false;">Cadastrar agora</a>`;
+    el.style.color = '#b8651b';
+  }
 }
 
 function popularSelectEquipChamado() {
@@ -420,5 +439,6 @@ window.verChamado            = verChamado;
 window.copiarLinkChamado     = copiarLinkChamado;
 window.abrirRespostaManual   = abrirRespostaManual;
 window.alternarCamposResposta= alternarCamposResposta;
+window.mostrarDestinatario  = mostrarDestinatario;
 window.salvarRespostaManual  = salvarRespostaManual;
 window.cancelarChamado       = cancelarChamado;
