@@ -1268,7 +1268,7 @@ function renderTabelaPlanos(){
       <td>${ciclo.inicioCobranca?fmtBR(ciclo.inicioCobranca):'<span style="color:#94a3b8">–</span>'}</td>
       <td title="${ciclo.rotulo}"><span class="badge badge-${corCiclo}">${rotCiclo}</span></td>
       <td>${ciclo.alinhamento?fmtBR(ciclo.alinhamento):'–'}</td>
-      <td>${ciclo.situacao==='estoque'?'<span style="color:#94a3b8">–</span>'
+      <td>${(ciclo.situacao==='estoque'||ciclo.situacao==='sem_cobranca')?'<span style="color:#94a3b8">–</span>'
             :`${fmtUSD(ciclo.valorPonte)}${ciclo.diasPonte?` <small style="color:#64748b">(${ciclo.diasPonte}d)</small>`:''}`}</td>
       <td>${p.classificacao
             ?`<span class="badge badge-${({Questionar:'danger','Atenção':'warning',
